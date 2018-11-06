@@ -21,7 +21,7 @@
 //
 //  [0]: http://pubs.opengroup.org/onlinepubs/009695399/utilities/yacc.html
 //  [1]: http://www.gnu.org/software/bison/manual/html_node/Symbols.html
-package scanner
+package scanner // import "modernc.org/scanner/yacc"
 
 import (
 	"errors"
