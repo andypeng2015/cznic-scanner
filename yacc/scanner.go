@@ -3674,7 +3674,7 @@ yyrule109: // {non_ascii}
 
 yyabort: // no lexem recognized
 	s.next()
-	return ILLEGAL, string(c0), 0
+	return ILLEGAL, string(rune(c0)), 0
 }
 
 func (s *Scanner) getRune(acceptDigits, acceptDot bool) (r rune) {
