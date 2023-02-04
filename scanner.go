@@ -92,19 +92,6 @@ func newSource(name string, buf []byte) *source {
 	}
 }
 
-// Scanner represents the data structures and methods common to some/many
-// lexical scanners.
-type Scanner struct {
-	*source
-	errs errList
-	scan Scan
-
-	errBudget int
-	off       int
-
-	isClosed bool
-}
-
 // Scan is a function used by Scanner to produce the next Token from its Scan
 // Method. The function should return a non-negative length of any white space
 // separator, a non-negative length of the token and the semantic value.
@@ -122,7 +109,20 @@ type Scanner struct {
 // area.
 //
 // Once Scan returns zero for the token length an EOF is assumed.
-type Scan func(buf []byte, offset int) (sepLength, tokLength int, ch rune)
+type Scan func(s *Scanner, buf []byte, offset int) (sepLength, tokLength int, ch rune)
+
+// Scanner represents the data structures and methods common to some/many
+// lexical scanners.
+type Scanner struct {
+	*source
+	errs errList
+	scan Scan
+
+	errBudget int
+	off       int
+
+	isClosed bool
+}
 
 // NewScanner returns a newly created Scanner. The 'name' argument is used to
 // report positions. 'buf' becomes owned by the scanner and should not be
@@ -166,7 +166,7 @@ func (s *Scanner) Scan() Token {
 	x := int32(len(s.toks))
 	switch {
 	case !s.isClosed:
-		sep, src, ch := s.scan(s.buf, s.off)
+		sep, src, ch := s.scan(s, s.buf, s.off)
 		t = tok{ch: ch, sep: int32(s.off), src: int32(s.off + sep)}
 		s.toks = append(s.toks, t)
 		s.off += sep + src
