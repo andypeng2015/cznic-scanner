@@ -177,8 +177,7 @@ func TestScanner2(t *testing.T) {
 		{`<http://example.org/property> _:anon.
 `,
 			[]Token{IRIREF, LABEL, DOT, EOL, EOF}, []string{"http://example.org/property", "anon", ".", "", ""}},
-		{"<http://a.example/s> <http://a.example/p> \"\x00	&([]\" .\n",
-			[]Token{IRIREF, IRIREF, STRING, DOT, EOL, EOF},
+		{"<http://a.example/s> <http://a.example/p> \"\x00	&([]\" .\n", []Token{IRIREF, IRIREF, STRING, DOT, EOL, EOF},
 			[]string{"http://a.example/s", "http://a.example/p", "\x00\t\v\f\x0e&([]\u007f", ".", "", ""}},
 
 		// 20

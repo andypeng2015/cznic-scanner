@@ -1,0 +1,303 @@
+// Copyright 2023 The Scanner Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package scanner // modernc.org/scanner
+
+import (
+	"fmt"
+	"go/token"
+	"strings"
+
+	mtoken "modernc.org/token"
+)
+
+type errWithPosition struct {
+	pos token.Position
+	err error
+}
+
+func (e errWithPosition) String() string {
+	switch {
+	case e.pos.IsValid():
+		return fmt.Sprintf("%v: %v", e.pos, e.err)
+	default:
+		return fmt.Sprintf("%v", e.err)
+	}
+}
+
+type errList []errWithPosition
+
+func (e errList) Err() (r error) {
+	if len(e) == 0 {
+		return nil
+	}
+
+	return e
+}
+
+func (e errList) Error() string {
+	w := 0
+	prev := errWithPosition{pos: token.Position{Offset: -1}}
+	for _, v := range e {
+		if v.pos.Line == 0 || v.pos.Offset != prev.pos.Offset || v.err.Error() != prev.err.Error() {
+			e[w] = v
+			w++
+			prev = v
+		}
+	}
+
+	var a []string
+	for _, v := range e[:w] {
+		a = append(a, fmt.Sprint(v))
+	}
+	return strings.Join(a, "\n")
+}
+
+func (e *errList) err(pos token.Position, msg string, args ...interface{}) {
+	switch {
+	case len(args) == 0:
+		*e = append(*e, errWithPosition{pos, fmt.Errorf("%s", msg)})
+	default:
+		*e = append(*e, errWithPosition{pos, fmt.Errorf(msg, args...)})
+	}
+}
+
+type tok struct { // 12 bytes
+	ch  rune
+	sep int32
+	src int32
+}
+
+// source represents a single source file, editor text buffer etc.
+type source struct {
+	buf        []byte
+	file       *mtoken.File
+	name       string
+	sepPatches map[int32]string
+	srcPatches map[int32]string
+	toks       []tok
+
+	off int
+}
+
+// 'buf' becomes owned by the result and must not be modified afterwards.
+func newSource(name string, buf []byte) *source {
+	file := mtoken.NewFile(name, len(buf))
+	return &source{
+		buf:  buf,
+		file: file,
+		name: name,
+	}
+}
+
+// Scanner represents the data structures and methods common to some/many
+// lexical scanners.
+type Scanner struct {
+	*source
+	errs errList
+	scan Scan
+
+	errBudget int
+	off       int
+
+	isClosed bool
+}
+
+// Scan is a function used by Scanner to produce the next Token from its Scan
+// Method. The function should return a non-negative length of any white space
+// separator, a non-negative length of the token and the semantic value.
+//
+// Given some lexical grammar, calling, for example
+//
+//	Scan("if foo()", 2)
+//
+// may return
+//
+//	(1, 3, IDENT)
+//
+// to indicate the separator is " ", the token is "foo" and the semantic value
+// is IDENT, a rune constant probably allocated from the user-reserved Unicode
+// area.
+//
+// Once Scan returns zero for the token length an EOF is assumed.
+type Scan func(buf []byte, offset int) (sepLength, tokLength int, ch rune)
+
+// NewScanner returns a newly created Scanner. The 'name' argument is used to
+// report positions. 'buf' becomes owned by the scanner and should not be
+// mutated by the caller afterwards.
+func NewScanner(name string, buf []byte, scan Scan) *Scanner {
+	r := &Scanner{
+		errBudget: 10,
+		scan:      scan,
+		source:    newSource(name, buf),
+	}
+	return r
+}
+
+// AddErr registers an error.
+func (s *Scanner) AddErr(pos token.Position, msg string, args ...interface{}) {
+	s.errs.err(pos, msg, args...)
+}
+
+// Err reports any errors from reported by AddErr()
+func (s *Scanner) Err() error { return s.errs.Err() }
+
+// AddLine adds the line offset for a new line.  The line offset must be larger
+// than the offset for the previous line and smaller than the scanner buffer
+// size; otherwise the line offset is ignored.
+func (s *Scanner) AddLine(offset int) { s.file.AddLine(offset) }
+
+// AddLineColumnInfo adds alternative file, line, and column number information
+// for a given scanner buffer offset. The offset must be larger than the offset
+// for the previously added alternative line info and smaller than the scanner
+// buffer size; otherwise the information is ignored.
+//
+// AddLineColumnInfo is typically used to register alternative position
+// information for line directives such as //line filename:line:column.
+func (s *Scanner) AddLineColumnInfo(offset int, filename string, line, column int) {
+	s.file.AddLineColumnInfo(offset, filename, line, column)
+}
+
+// Scan returns the next token.
+func (s *Scanner) Scan() Token {
+	var t tok
+	x := int32(len(s.toks))
+	switch {
+	case !s.isClosed:
+		sep, src, ch := s.scan(s.buf, s.off)
+		t = tok{ch: ch, sep: int32(s.off), src: int32(s.off + sep)}
+		s.toks = append(s.toks, t)
+		s.off += sep + src
+		if src == 0 {
+			s.isClosed = true
+		}
+	default:
+		x--
+		t = s.toks[x]
+	}
+	return Token{
+		Ch:     t.ch,
+		index:  x,
+		source: s.source,
+	}
+}
+
+// Token represents a lexeme, its position and semantic value.
+type Token struct { // 16 bytes on 64 bit arch
+	// Ch represents the semantic value of the token as determined by the Scan
+	// function.
+	Ch     rune
+	index  int32
+	source *source
+}
+
+// Position reports the position of t.
+func (t Token) Position() (r token.Position) {
+	s := t.source
+	if s == nil {
+		return r
+	}
+
+	return token.Position(s.file.PositionFor(mtoken.Pos(s.toks[t.index].src+int32(s.file.Base())), true))
+}
+
+// Prev returns the token preceding t or a zero value if no such token exists.
+func (t Token) Prev() (r Token) {
+	s := t.source
+	if s == nil {
+		return r
+	}
+
+	if index := t.index - 1; index >= 0 {
+		return Token{source: s, Ch: s.toks[index].ch, index: index}
+	}
+
+	return r
+}
+
+// Next returns the token following t or a zero value if no such token exists.
+func (t Token) Next() (r Token) {
+	s := t.source
+	if s == nil {
+		return r
+	}
+
+	if index := t.index + 1; index < int32(len(t.source.toks)) {
+		return Token{source: s, Ch: s.toks[index].ch, index: index}
+	}
+
+	return r
+}
+
+// Sep returns the separator preceding t.
+func (t Token) Sep() string {
+	s := t.source
+	if s == nil {
+		return ""
+	}
+
+	if p, ok := s.sepPatches[t.index]; ok {
+		return p
+	}
+
+	return string(s.buf[s.toks[t.index].sep:s.toks[t.index].src])
+}
+
+// SetSep sets t's separator.
+func (t Token) SetSep(s string) {
+	src := t.source
+	if src == nil {
+		return
+	}
+
+	if src.sepPatches == nil {
+		src.sepPatches = map[int32]string{}
+	}
+	src.sepPatches[t.index] = s
+}
+
+// Src returns t's source form, without its preceding separator.
+func (t Token) Src() string {
+	s := t.source
+	if s == nil {
+		return ""
+	}
+
+	if p, ok := s.srcPatches[t.index]; ok {
+		return p
+	}
+
+	tok := s.toks[t.index]
+	if int(tok.src) >= len(s.buf) {
+		return ""
+	}
+
+	if int(t.index+1) < len(s.toks) {
+		return string(s.buf[tok.src:s.toks[t.index+1].sep])
+	}
+
+	return string(s.buf[tok.src:])
+}
+
+// SetSrc sets t's source form.
+func (t Token) SetSrc(s string) {
+	src := t.source
+	if src == nil {
+		return
+	}
+
+	if src.srcPatches == nil {
+		src.srcPatches = map[int32]string{}
+	}
+	src.srcPatches[t.index] = s
+}
+
+// IsValid reports whether t is a valid token. Zero values of Token report
+// false.
+func (t Token) IsValid() bool { return t.source != nil }
+
+// String implements fmt.Stringer.
+func (t Token) String() string {
+	return fmt.Sprintf("%v: %q %q %#U", t.Position(), t.Sep(), t.Src(), t.Ch)
+}
