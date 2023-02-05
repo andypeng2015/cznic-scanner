@@ -141,13 +141,18 @@ func (s *Scanner) AddErr(pos token.Position, msg string, args ...interface{}) {
 	s.errs.err(pos, msg, args...)
 }
 
+// Position returns the position determined by offset.
+func (s *Scanner) Position(offset int) (r token.Position) {
+	return token.Position(s.file.PositionFor(mtoken.Pos(offset+s.file.Base()), true))
+}
+
 // Err reports any errors from reported by AddErr()
 func (s *Scanner) Err() error { return s.errs.Err() }
 
 // AddLine adds the line offset for a new line.  The line offset must be larger
 // than the offset for the previous line and smaller than the scanner buffer
 // size; otherwise the line offset is ignored.
-func (s *Scanner) AddLine(offset int) { s.file.AddLine(offset) }
+func (s *Scanner) AddLine(offset int) { s.file.AddLine(offset + s.file.Base()) }
 
 // AddLineColumnInfo adds alternative file, line, and column number information
 // for a given scanner buffer offset. The offset must be larger than the offset
