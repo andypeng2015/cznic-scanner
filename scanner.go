@@ -119,7 +119,6 @@ type Scanner struct {
 	scan Scan
 
 	errBudget int
-	off       int
 
 	isClosed bool
 }
@@ -283,7 +282,7 @@ func (t Token) Src() string {
 		return string(s.buf[tok.src:s.toks[t.index+1].sep])
 	}
 
-	return string(s.buf[tok.src:])
+	return string(s.buf[tok.src:s.off])
 }
 
 // SetSrc sets t's source form.
