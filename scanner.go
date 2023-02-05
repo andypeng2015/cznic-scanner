@@ -13,23 +13,32 @@ import (
 	mtoken "modernc.org/token"
 )
 
-type errWithPosition struct {
-	pos token.Position
-	err error
+var (
+	_ error = ErrWithPosition{}
+	_ error = ErrList{}
+)
+
+// ErrWithPosition augments an error with optional position information.
+type ErrWithPosition struct {
+	Pos token.Position
+	Err error
 }
 
-func (e errWithPosition) String() string {
+// Error implements error.
+func (e ErrWithPosition) Error() string {
 	switch {
-	case e.pos.IsValid():
-		return fmt.Sprintf("%v: %v", e.pos, e.err)
+	case e.Pos.IsValid():
+		return fmt.Sprintf("%v: %v", e.Pos, e.Err)
 	default:
-		return fmt.Sprintf("%v", e.err)
+		return fmt.Sprintf("%v", e.Err)
 	}
 }
 
-type errList []errWithPosition
+// ErrList is a list of errors.
+type ErrList []ErrWithPosition
 
-func (e errList) Err() (r error) {
+// Err returns e if len(e) != 0 or nil.
+func (e ErrList) Err() (r error) {
 	if len(e) == 0 {
 		return nil
 	}
@@ -37,11 +46,12 @@ func (e errList) Err() (r error) {
 	return e
 }
 
-func (e errList) Error() string {
+// Error implements error.
+func (e ErrList) Error() string {
 	w := 0
-	prev := errWithPosition{pos: token.Position{Offset: -1}}
+	prev := ErrWithPosition{Pos: token.Position{Offset: -1}}
 	for _, v := range e {
-		if v.pos.Line == 0 || v.pos.Offset != prev.pos.Offset || v.err.Error() != prev.err.Error() {
+		if v.Pos.Line == 0 || v.Pos.Offset != prev.Pos.Offset || v.Err.Error() != prev.Err.Error() {
 			e[w] = v
 			w++
 			prev = v
@@ -55,12 +65,12 @@ func (e errList) Error() string {
 	return strings.Join(a, "\n")
 }
 
-func (e *errList) err(pos token.Position, msg string, args ...interface{}) {
+func (e *ErrList) AddErr(pos token.Position, msg string, args ...interface{}) {
 	switch {
 	case len(args) == 0:
-		*e = append(*e, errWithPosition{pos, fmt.Errorf("%s", msg)})
+		*e = append(*e, ErrWithPosition{pos, fmt.Errorf("%s", msg)})
 	default:
-		*e = append(*e, errWithPosition{pos, fmt.Errorf(msg, args...)})
+		*e = append(*e, ErrWithPosition{pos, fmt.Errorf(msg, args...)})
 	}
 }
 
@@ -115,7 +125,7 @@ type Scan func(s *Scanner, buf []byte, offset int) (sepLength, tokLength int, ch
 // lexical scanners.
 type Scanner struct {
 	*source
-	errs errList
+	errs ErrList
 	scan Scan
 
 	errBudget int
@@ -137,7 +147,13 @@ func NewScanner(name string, buf []byte, scan Scan) *Scanner {
 
 // AddErr registers an error.
 func (s *Scanner) AddErr(pos token.Position, msg string, args ...interface{}) {
-	s.errs.err(pos, msg, args...)
+	switch {
+	case s.errBudget > 0:
+		s.errs.AddErr(pos, msg, args...)
+	case s.errBudget == 0:
+		s.errs.AddErr(token.Position{}, "too many errors")
+	}
+	s.errBudget--
 }
 
 // Position returns the position determined by offset.
