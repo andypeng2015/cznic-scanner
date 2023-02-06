@@ -15,13 +15,24 @@ func TestMain(m *testing.M) {
 
 func TestScanner(t *testing.T) {
 	// Handle a final token of the form "".
-	s := NewScanner("test1", nil, func(_ *Scanner, buf []byte, off int) (int, int, rune) {
-		if off != 0 {
-			t.Fatal(off)
-		}
+	buf := []byte("")
+	var s *Scanner
+	s = NewScanner("test1", buf,
+		func() int {
+			if s.off != 0 {
+				t.Fatal(s.off)
+			}
 
-		return 0, 0, 'a'
-	})
+			return 0
+		},
+		func() (int, rune) {
+			if s.off != 0 {
+				t.Fatal(s.off)
+			}
+
+			return 0, 'a'
+		},
+	)
 	for i := 0; i < 2; i++ {
 		tok := s.Scan()
 		if g, e := tok.Position().String(), "test1:1:1"; g != e {
@@ -42,13 +53,23 @@ func TestScanner(t *testing.T) {
 	}
 
 	// Handle a final token of the form "<sep>".
-	s = NewScanner("test2", []byte("<sep>"), func(_ *Scanner, buf []byte, off int) (int, int, rune) {
-		if off != 0 {
-			t.Fatal(off)
-		}
+	buf = []byte("<sep>")
+	s = NewScanner("test2", buf,
+		func() int {
+			if s.off != 0 {
+				t.Fatal(s.off)
+			}
 
-		return 5, 0, 'a'
-	})
+			return 5
+		},
+		func() (int, rune) {
+			if s.off != 5 {
+				t.Fatal(s.off)
+			}
+
+			return 0, 'a'
+		},
+	)
 	for i := 0; i < 2; i++ {
 		tok := s.Scan()
 		if g, e := tok.Position().String(), "test2:1:6"; g != e {
@@ -69,17 +90,29 @@ func TestScanner(t *testing.T) {
 	}
 
 	// Handle a final token of the form "<tok>".
-	s = NewScanner("test3", []byte("<tok>"), func(_ *Scanner, buf []byte, off int) (int, int, rune) {
-		switch off {
-		case 0:
-			return 0, 5, 'a'
-		case 5:
-			return 0, 0, 'b'
-		default:
-			t.Fatal(off)
-			panic("unreachable")
-		}
-	})
+	buf = []byte("<tok>")
+	s = NewScanner("test3", buf,
+		func() int {
+			switch s.off {
+			case 0, 5:
+				return 0
+			default:
+				t.Fatal(s.off)
+				panic("unreachable")
+			}
+		},
+		func() (int, rune) {
+			switch s.off {
+			case 0:
+				return 5, 'a'
+			case 5:
+				return 0, 'b'
+			default:
+				t.Fatal(s.off)
+				panic("unreachable")
+			}
+		},
+	)
 	tok := s.Scan()
 	if g, e := tok.Position().String(), "test3:1:1"; g != e {
 		t.Fatal(g, e)
@@ -115,17 +148,31 @@ func TestScanner(t *testing.T) {
 	}
 
 	// Handle a final token of the form "<sep><tok>".
-	s = NewScanner("test4", []byte("<sep><tok>"), func(_ *Scanner, buf []byte, off int) (int, int, rune) {
-		switch off {
-		case 0:
-			return 5, 5, 'a'
-		case 10:
-			return 0, 0, 'b'
-		default:
-			t.Fatal(off)
-			panic("unreachable")
-		}
-	})
+	buf = []byte("<sep><tok>")
+	s = NewScanner("test4", buf,
+		func() int {
+			switch s.off {
+			case 0:
+				return 5
+			case 10:
+				return 0
+			default:
+				t.Fatal(s.off)
+				panic("unreachable")
+			}
+		},
+		func() (int, rune) {
+			switch s.off {
+			case 5:
+				return 5, 'a'
+			case 10:
+				return 0, 'b'
+			default:
+				t.Fatal(s.off)
+				panic("unreachable")
+			}
+		},
+	)
 	tok = s.Scan()
 	if g, e := tok.Position().String(), "test4:1:6"; g != e {
 		t.Fatal(g, e)

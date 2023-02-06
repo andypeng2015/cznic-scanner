@@ -65,6 +65,7 @@ func (e ErrList) Error() string {
 	return strings.Join(a, "\n")
 }
 
+// AddErr adds an error message associated with an optional position.
 func (e *ErrList) AddErr(pos token.Position, msg string, args ...interface{}) {
 	switch {
 	case len(args) == 0:
@@ -102,31 +103,48 @@ func newSource(name string, buf []byte) *source {
 	}
 }
 
-// Scan is a function used by Scanner to produce the next Token from its Scan
-// Method. The function should return a non-negative length of any white space
-// separator, a non-negative length of the token and the semantic value.
+// ScanSep is a function used by Scanner to determine the length in bytes of
+// any separator preceding a token or EOF.
 //
-// Given some lexical grammar, calling, for example
+// If the buf contains "if foo()" and the current offset is 2, calling
 //
-//	Scan("if foo()", 2)
+//	ScanSep()
 //
 // may return
 //
-//	(1, 3, IDENT)
+//	1
 //
-// to indicate the separator is " ", the token is "foo" and the semantic value
-// is IDENT, a rune constant probably allocated from the user-reserved Unicode
-// area.
+// to indicate the separator is " ".
 //
-// Once Scan returns zero for the token length an EOF is assumed.
-type Scan func(s *Scanner, buf []byte, offset int) (sepLength, tokLength int, ch rune)
+// Scanner increments its own kept buffer offset by the returned length, the
+// ScanSep function is assumed to do the same.
+type ScanSep func() int
+
+// ScanSrc is a function used by Scanner to determine the length in bytes of a token.
+//
+// If the buf contains "if foo()" and the current offset is 3, calling
+//
+//	ScanSrc()
+//
+// may return
+//
+//	(3, IDENT)
+//
+// to indicate the token is "foo" and its semantic value is IDENT.
+//
+// Once ScanSrc returns zero for the token length an EOF is assumed.
+//
+// Scanner increments its own kept buffer offset by the returned length, the
+// ScanSrc function is assumed to do the same.
+type ScanSrc func() (int, rune)
 
 // Scanner represents the data structures and methods common to some/many
 // lexical scanners.
 type Scanner struct {
 	*source
-	errs ErrList
-	scan Scan
+	errs    ErrList
+	scanSep ScanSep
+	scanSrc ScanSrc
 
 	errBudget int
 
@@ -136,10 +154,11 @@ type Scanner struct {
 // NewScanner returns a newly created Scanner. The 'name' argument is used to
 // report positions. 'buf' becomes owned by the scanner and should not be
 // mutated by the caller afterwards.
-func NewScanner(name string, buf []byte, scan Scan) *Scanner {
+func NewScanner(name string, buf []byte, scanSep ScanSep, scanSrc ScanSrc) *Scanner {
 	r := &Scanner{
 		errBudget: 10,
-		scan:      scan,
+		scanSep:   scanSep,
+		scanSrc:   scanSrc,
 		source:    newSource(name, buf),
 	}
 	return r
@@ -186,10 +205,13 @@ func (s *Scanner) Scan() Token {
 	x := int32(len(s.toks))
 	switch {
 	case !s.isClosed:
-		sep, src, ch := s.scan(s, s.buf, s.off)
-		t = tok{ch: ch, sep: int32(s.off), src: int32(s.off + sep)}
+		off := s.off
+		sep := s.scanSep()
+		s.off += sep
+		src, ch := s.scanSrc()
+		t = tok{ch: ch, sep: int32(off), src: int32(s.off)}
+		s.off += src
 		s.toks = append(s.toks, t)
-		s.off += sep + src
 		if src == 0 {
 			s.isClosed = true
 		}
