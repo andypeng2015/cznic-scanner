@@ -6,16 +6,16 @@
 // []byte as source which can then be tokenized through repeated calls to the
 // Scan method.
 //
-// Links
+// # Links
 //
 // Referenced from elsewhere:
 //
-//  [0]: http://www.w3.org/TR/n-quads/
-//  [1]: http://www.w3.org/TR/n-quads/#grammar-production-BLANK_NODE_LABEL
-//  [2]: http://www.w3.org/TR/n-quads/#grammar-production-EOL
-//  [3]: http://www.w3.org/TR/n-quads/#grammar-production-IRIREF
-//  [4]: http://www.w3.org/TR/n-quads/#grammar-production-LANGTAG
-//  [5]: http://www.w3.org/TR/n-quads/#grammar-production-STRING_LITERAL_QUOTE
+//	[0]: http://www.w3.org/TR/n-quads/
+//	[1]: http://www.w3.org/TR/n-quads/#grammar-production-BLANK_NODE_LABEL
+//	[2]: http://www.w3.org/TR/n-quads/#grammar-production-EOL
+//	[3]: http://www.w3.org/TR/n-quads/#grammar-production-IRIREF
+//	[4]: http://www.w3.org/TR/n-quads/#grammar-production-LANGTAG
+//	[5]: http://www.w3.org/TR/n-quads/#grammar-production-STRING_LITERAL_QUOTE
 package scanner // import "modernc.org/scanner/nquads"
 
 import (

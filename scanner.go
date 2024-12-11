@@ -226,6 +226,27 @@ func (s *Scanner) Scan() Token {
 	}
 }
 
+// Len reports the number of tokens in 's'.
+func (s *Scanner) Len() int {
+	return len(s.toks)
+}
+
+// Ch returns the Ch field of the n-th token in 's'. Ch panics if n is out of
+// range [0..Len()-1].
+func (s *Scanner) Ch(n int) rune {
+	return s.toks[n].ch
+}
+
+// Token returns the n-th token in 's'. Ch panics if n is out of range
+// [0..Len()-1].
+func (s *Scanner) Token(n int) Token {
+	return Token{
+		Ch:     s.toks[n].ch,
+		index:  int32(n),
+		source: s.source,
+	}
+}
+
 // Token represents a lexeme, its position and semantic value.
 type Token struct { // 16 bytes on 64 bit arch
 	// Ch represents the semantic value of the token as determined by the Scan

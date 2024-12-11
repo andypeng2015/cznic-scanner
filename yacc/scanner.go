@@ -9,18 +9,18 @@
 // written in Go. It takes a []byte as source which can then be tokenized
 // through repeated calls to the Scan method.
 //
-// Changelog
+// # Changelog
 //
 // 2014-12-18: Support %precedence for bison compatibility[1].
 //
 // 2014-11-17: Allow dashes in symbol names for bison compatibility[1].
 //
-// Links
+// # Links
 //
 // Referenced from above:
 //
-//  [0]: http://pubs.opengroup.org/onlinepubs/009695399/utilities/yacc.html
-//  [1]: http://www.gnu.org/software/bison/manual/html_node/Symbols.html
+//	[0]: http://pubs.opengroup.org/onlinepubs/009695399/utilities/yacc.html
+//	[1]: http://www.gnu.org/software/bison/manual/html_node/Symbols.html
 package scanner // import "modernc.org/scanner/yacc"
 
 import (
