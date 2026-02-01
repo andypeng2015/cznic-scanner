@@ -380,8 +380,7 @@ type RecScanner struct {
 	errBudget  int
 	whiteSpace int
 
-	handleLineInfo bool
-	isClosed       bool
+	isClosed bool
 }
 
 // NewRecScanner returns a newly created RecScanner. The 'name' argument is used to
@@ -407,17 +406,15 @@ type RecScanner struct {
 //
 // with the same effect. This helps avoiding the problems described at [egg issue 1].
 //
-// If 'handleLineInfo' is true then calling AddLine is done automatically by
-// the [RecScanner.Scan] method.
+// Calling AddLine is done automatically by the [RecScanner.Scan] method.
 //
 // [egg issue 1]: https://gitlab.com/cznic/egg/-/issues/1
-func NewRecScanner(name string, buf []byte, scan func(s []byte) (id, length int), whiteSpace int, handleLineInfo bool) *RecScanner {
+func NewRecScanner(name string, buf []byte, scan func(s []byte) (id, length int), whiteSpace int) *RecScanner {
 	r := &RecScanner{
-		errBudget:      10,
-		handleLineInfo: handleLineInfo,
-		scan:           scan,
-		source:         newSource(name, buf),
-		whiteSpace:     whiteSpace,
+		errBudget:  10,
+		scan:       scan,
+		source:     newSource(name, buf),
+		whiteSpace: whiteSpace,
 	}
 	return r
 }
@@ -459,7 +456,7 @@ func (s *RecScanner) AddLineColumnInfo(offset int, filename string, line, column
 
 // Scan returns the next token.
 func (s *RecScanner) Scan() Token {
-	if !s.isClosed && s.handleLineInfo {
+	if !s.isClosed {
 		off := s.off // Offset of the separator = starting offset
 		defer func() {
 			// func addLines(off int, b []byte) {
@@ -491,7 +488,8 @@ out:
 				s.AddErr(s.Position(off), "invalid token")
 				s.off += length
 			case id == s.whiteSpace:
-				// ok
+				s.off += length
+				continue
 			default:
 				t = tok{ch: rune(id), sep: int32(sep), src: int32(off)}
 				s.off += length
