@@ -1,3 +1,7 @@
+# Copyright 2026 The Scanner Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+
 .PHONY:	all clean edit editor
 
 all:
@@ -12,5 +16,8 @@ edit:
 
 editor:
 	gofmt -l -s -w .
+	go test -o /dev/null -c
+	go build -o /dev/null
 	golint
-	go test 2>&1 | tee log-editor
+	staticcheck
+

@@ -6,6 +6,7 @@
 package scanner // modernc.org/scanner
 
 import (
+	"bytes"
 	"fmt"
 	"go/token"
 	"strings"
@@ -364,4 +365,172 @@ func (t Token) IsValid() bool { return t.source != nil }
 // String implements fmt.Stringer.
 func (t Token) String() string {
 	return fmt.Sprintf("%v: %q %q %#U", t.Position(), t.Sep(), t.Src(), t.Ch)
+}
+
+// RecScanner represents the data structures and methods common to some/many
+// lexical scanners, specialized for using scan functions produced by the
+// [modernc.org/rec compiler].
+//
+// [modernc.org/rec compiler]: https://pkg.go.dev/modernc.org/rec
+type RecScanner struct {
+	*source
+	errs ErrList
+	scan func([]byte) (id, length int)
+
+	errBudget  int
+	whiteSpace int
+
+	handleLineInfo bool
+	isClosed       bool
+}
+
+// NewRecScanner returns a newly created RecScanner. The 'name' argument is used to
+// report positions. 'buf' becomes owned by the scanner and should not be
+// mutated by the caller afterwards.
+//
+// The 'scan' function that is compatible with functions that the
+// modernc.org/rec compiler produces. 'whiteSpace' is the id the 'scan'
+// function returns for white space. The production for white space does not
+// have to handle sequences of white space. RecScanner handles sequences of
+// white space automatically. You can still write your regular expression for
+// white_space like for example
+//
+//	`(// |\t|\n|\r)*`
+//
+// or
+//
+//	`( |\t|\n|\r)*`
+//
+// But you can also write it simply as
+//
+//	` |\t|\n|\r`
+//
+// with the same effect. This helps avoiding the problems described at [egg issue 1].
+//
+// If 'handleLineInfo' is true then calling AddLine is done automatically by
+// the [RecScanner.Scan] method.
+//
+// [egg issue 1]: https://gitlab.com/cznic/egg/-/issues/1
+func NewRecScanner(name string, buf []byte, scan func(s []byte) (id, length int), whiteSpace int, handleLineInfo bool) *RecScanner {
+	r := &RecScanner{
+		errBudget:      10,
+		handleLineInfo: handleLineInfo,
+		scan:           scan,
+		source:         newSource(name, buf),
+		whiteSpace:     whiteSpace,
+	}
+	return r
+}
+
+// AddErr registers an error.
+func (s *RecScanner) AddErr(pos token.Position, msg string, args ...interface{}) {
+	switch {
+	case s.errBudget > 0:
+		s.errs.AddErr(pos, msg, args...)
+	case s.errBudget == 0:
+		s.errs.AddErr(token.Position{}, "too many errors")
+	}
+	s.errBudget--
+}
+
+// Position returns the position determined by offset.
+func (s *RecScanner) Position(offset int) (r token.Position) {
+	return token.Position(s.file.PositionFor(mtoken.Pos(offset+s.file.Base()), true))
+}
+
+// Err reports any errors from reported by AddErr()
+func (s *RecScanner) Err() error { return s.errs.Err() }
+
+// AddLine adds the line offset for a new line.  The line offset must be larger
+// than the offset for the previous line and smaller than the scanner buffer
+// size; otherwise the line offset is ignored.
+func (s *RecScanner) AddLine(offset int) { s.file.AddLine(offset + s.file.Base()) }
+
+// AddLineColumnInfo adds alternative file, line, and column number information
+// for a given scanner buffer offset. The offset must be larger than the offset
+// for the previously added alternative line info and smaller than the scanner
+// buffer size; otherwise the information is ignored.
+//
+// AddLineColumnInfo is typically used to register alternative position
+// information for line directives such as //line filename:line:column.
+func (s *RecScanner) AddLineColumnInfo(offset int, filename string, line, column int) {
+	s.file.AddLineColumnInfo(offset, filename, line, column)
+}
+
+// Scan returns the next token.
+func (s *RecScanner) Scan() Token {
+	if !s.isClosed && s.handleLineInfo {
+		off := s.off // Offset of the separator = starting offset
+		defer func() {
+			// func addLines(off int, b []byte) {
+			for b := s.buf[off:s.off]; len(b) != 0; {
+				x := bytes.IndexByte(b, '\n')
+				if x < 0 { // No newline found
+					return
+				}
+
+				s.AddLine(off + x) // register the line break
+				b = b[x+1:]        // move after the line break
+				off += x + 1
+			}
+		}()
+
+	}
+
+	var t tok
+	x := int32(len(s.toks))
+	sep := s.off
+out:
+	for {
+		off := s.off
+		switch {
+		case !s.isClosed:
+			switch id, length := s.scan(s.buf[s.off:]); {
+			case id < 0: // no lexeme was recognized
+				length = max(1, length) // Ensure we do not get stuck.
+				s.AddErr(s.Position(off), "invalid token")
+				s.off += length
+			case id == s.whiteSpace:
+				// ok
+			default:
+				t = tok{ch: rune(id), sep: int32(sep), src: int32(off)}
+				s.off += length
+				s.toks = append(s.toks, t)
+				if length == 0 {
+					s.isClosed = true
+				}
+			}
+			break out
+		default:
+			x--
+			t = s.toks[x]
+			break out
+		}
+	}
+	return Token{
+		Ch:     t.ch,
+		index:  x,
+		source: s.source,
+	}
+}
+
+// Len reports the number of tokens in 's'.
+func (s *RecScanner) Len() int {
+	return len(s.toks)
+}
+
+// Ch returns the Ch field of the n-th token in 's'. Ch panics if n is out of
+// range [0..Len()-1].
+func (s *RecScanner) Ch(n int) rune {
+	return s.toks[n].ch
+}
+
+// Token returns the n-th token in 's'. Ch panics if n is out of range
+// [0..Len()-1].
+func (s *RecScanner) Token(n int) Token {
+	return Token{
+		Ch:     s.toks[n].ch,
+		index:  int32(n),
+		source: s.source,
+	}
 }
