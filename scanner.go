@@ -260,7 +260,7 @@ type Token struct { // 16 bytes on 64 bit arch
 // Position reports the position of t.
 func (t Token) Position() (r token.Position) {
 	s := t.source
-	if s == nil {
+	if s == nil || len(s.toks) == 0 {
 		return r
 	}
 
@@ -298,7 +298,7 @@ func (t Token) Next() (r Token) {
 // Sep returns the separator preceding t.
 func (t Token) Sep() string {
 	s := t.source
-	if s == nil {
+	if s == nil || len(s.toks) == 0 {
 		return ""
 	}
 
@@ -312,7 +312,7 @@ func (t Token) Sep() string {
 // SetSep sets t's separator.
 func (t Token) SetSep(s string) {
 	src := t.source
-	if src == nil {
+	if src == nil || len(src.toks) == 0 {
 		return
 	}
 
@@ -325,7 +325,7 @@ func (t Token) SetSep(s string) {
 // Src returns t's source form, without its preceding separator.
 func (t Token) Src() string {
 	s := t.source
-	if s == nil {
+	if s == nil || len(s.toks) == 0 {
 		return ""
 	}
 
@@ -348,7 +348,7 @@ func (t Token) Src() string {
 // SetSrc sets t's source form.
 func (t Token) SetSrc(s string) {
 	src := t.source
-	if src == nil {
+	if src == nil || len(src.toks) == 0 {
 		return
 	}
 
@@ -360,7 +360,7 @@ func (t Token) SetSrc(s string) {
 
 // IsValid reports whether t is a valid token. Zero values of Token report
 // false.
-func (t Token) IsValid() bool { return t.source != nil }
+func (t Token) IsValid() bool { return t.source != nil && len(t.source.toks) != 0 }
 
 // String implements fmt.Stringer.
 func (t Token) String() string {
